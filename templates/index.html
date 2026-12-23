@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Email Assistant</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#e9eef5,#121a26); --paper: light-dark(#fff,#1b2535); --ink: light-dark(#17233a,#e8eef8); --line: light-dark(#c5d0df,#35435a); --blue: #2456c7; --red: #c93a40; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  .airmail { height: 8px; background: repeating-linear-gradient(135deg, var(--red) 0 18px, transparent 18px 28px, var(--blue) 28px 46px, transparent 46px 56px); }
+  main { max-width: 1100px; margin: auto; padding: 24px; }
+  h1 { font: 600 2rem Georgia, serif; margin: 0 0 20px; }
+  .desk { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  section { background: var(--paper); border: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  textarea, select, input, button { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 9px 12px; }
+  textarea { width: 100%; min-height: 300px; resize: vertical; }
+  .tasks { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { cursor: pointer; }
+  button[aria-pressed="true"], .primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  #status { min-height: 1.5em; margin: 0; }
+</style>
+</head>
+<body>
+<div class="airmail"></div>
+<main>
+  <h1>AI Email Assistant</h1>
+  <div class="desk">
+    <section>
+      <div class="tasks">
+        <button data-task="reply" aria-pressed="true">Reply</button>
+        <button data-task="rewrite" aria-pressed="false">Rewrite</button>
+        <button data-task="summary" aria-pressed="false">Summarize</button>
+        <button data-task="followup" aria-pressed="false">Follow up</button>
+      </div>
+      <textarea id="text" aria-label="Your email or message" placeholder="Paste an email or type a rough message"></textarea>
+      <select id="tone" aria-label="Tone">
+        <option value="professional">Professional</option>
+        <option value="friendly">Friendly</option>
+        <option value="formal">Formal</option>
+        <option value="concise">Concise</option>
+      </select>
+      <input id="notes" aria-label="Extra instructions" placeholder="Extra instructions, e.g. decline politely">
+      <button id="go" class="primary">Generate draft</button>
+    </section>
+    <section>
+      <textarea id="output" aria-label="Result" placeholder="Your draft appears here. You can edit it before copying."></textarea>
+      <button id="copy">Copy result</button>
+      <p id="status" role="status"></p>
+    </section>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const tabs = document.querySelectorAll("[data-task]");
+  let task = "reply";
+  tabs.forEach((b) => b.onclick = () => {
+    task = b.dataset.task;
+    tabs.forEach((t) => t.setAttribute("aria-pressed", t === b));
+  });
+
+  $("go").onclick = async () => {
+    if (!$("text").value.trim()) return $("status").textContent = "Paste or type a message first.";
+    $("go").disabled = true;
+    $("output").value = "";
+    $("status").textContent = "Writing your draft…";
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task, text: $("text").value, tone: $("tone").value, notes: $("notes").value }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      $("output").value = data.result;
+      $("status").textContent = `Draft ready. Review it before sending. Model: ${data.model}`;
+    } catch (err) {
+      $("status").textContent = err.message;
+    } finally {
+      $("go").disabled = false;
+    }
+  };
+
+  $("copy").onclick = async () => {
+    if (!$("output").value) return $("status").textContent = "There is nothing to copy yet.";
+    try {
+      await navigator.clipboard.writeText($("output").value);
+      $("status").textContent = "Copied.";
+    } catch {
+      $("output").select();
+      $("status").textContent = "Press Ctrl+C or Cmd+C to copy.";
+    }
+  };
+</script>
+</body>
+</html>
